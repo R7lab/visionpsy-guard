@@ -1,8 +1,8 @@
-"""Set-of-Mark A1..H6 pixel-only grid overlay for VisionPsy-Guard.
+"""Set-of-Mark A1..H6 pixel-only grid overlay for VisionPsy-Guard v2.
 
-Draws a crisp translucent 8x6 labeled grid (columns A-H, rows 1-6) on top of
-a screenshot copy so a sub-1B VLM can output discrete cell IDs instead of
-regressing raw (x, y) coordinates.
+Draws a crisp translucent 8x6 labeled grid (columns A-H, rows 1-6) with
+external border coordinate rulers so labels NEVER cover buttons, numbers, or
+bias bottom-edge widgets toward the next row's top-left badge.
 """
 
 from __future__ import annotations
@@ -73,12 +73,20 @@ def point_to_cell(x: float, y: float, width: int, height: int) -> str:
 
 def overlay_grid(
     img: Image.Image,
-    line_alpha: int = 85,
-    badge_alpha: int = 120,
+    line_alpha: int = 95,
+    badge_alpha: int = 90,
     line_color: Tuple[int, int, int] = (0, 200, 140),
     highlight_cell: str | None = None,
+    use_outer_rulers: bool = False,
+    ruler_pad: int = 26,
 ) -> Image.Image:
-    """Return a copy of `img` with an 8x6 A1..H6 Set-of-Mark grid overlay."""
+    """Return a copy of `img` with an 8x6 A1..H6 Set-of-Mark grid overlay.
+
+    By default (`use_outer_rulers=False`), preserves exact input dimensions with
+    lightweight centered watermark labels to avoid top-left badge proximity bias.
+    When `use_outer_rulers=True`, adds crisp A-H / 1-6 outer margin rulers so
+    zero interior labels ever cover UI text or buttons.
+    """
     base = img.convert("RGBA")
     w, h = base.size
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -87,7 +95,7 @@ def overlay_grid(
     cw = w / len(COLS)
     ch = h / ROWS
 
-    # Subtle alternating tint + optional highlight cell
+    # Optional highlight cell
     if highlight_cell and is_valid_cell(highlight_cell):
         hx0, hy0, hx1, hy1 = cell_bounds(highlight_cell, w, h)
         draw.rectangle([hx0, hy0, hx1, hy1], fill=(0, 220, 120, 48), outline=(0, 230, 130, 220), width=4)
@@ -105,25 +113,60 @@ def overlay_grid(
     # Outer border
     draw.rectangle([0, 0, w - 1, h - 1], outline=(*line_color, line_alpha), width=2)
 
-    # Corner cell labels (A1..H6) in top-left of every cell with compact pill background
-    font_size = max(11, min(18, int(min(cw, ch) * 0.14)))
+    if use_outer_rulers:
+        composited = Image.alpha_composite(base, overlay).convert("RGB")
+        canvas = Image.new("RGB", (w + 2 * ruler_pad, h + 2 * ruler_pad), (15, 23, 42))
+        canvas.paste(composited, (ruler_pad, ruler_pad))
+        cd = ImageDraw.Draw(canvas)
+        font = _load_font(max(13, min(18, int(ruler_pad * 0.65))))
+        fg = (226, 255, 244)
+        # Subtle tick marks & A-H along top/bottom margins
+        for c in range(len(COLS)):
+            cx = ruler_pad + int(round((c + 0.5) * cw))
+            lbl = COLS[c]
+            bb = cd.textbbox((0, 0), lbl, font=font)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+            cd.text((cx - tw // 2, (ruler_pad - th) // 2 - bb[1]), lbl, font=font, fill=fg)
+            cd.text((cx - tw // 2, h + ruler_pad + (ruler_pad - th) // 2 - bb[1]), lbl, font=font, fill=fg)
+            if c > 0:
+                tx = ruler_pad + int(round(c * cw))
+                cd.line([(tx, ruler_pad - 6), (tx, ruler_pad)], fill=line_color, width=2)
+                cd.line([(tx, h + ruler_pad), (tx, h + ruler_pad + 6)], fill=line_color, width=2)
+        # 1-6 along left/right margins
+        for r in range(ROWS):
+            cy = ruler_pad + int(round((r + 0.5) * ch))
+            lbl = str(r + 1)
+            bb = cd.textbbox((0, 0), lbl, font=font)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+            cd.text(((ruler_pad - tw) // 2, cy - th // 2 - bb[1]), lbl, font=font, fill=fg)
+            cd.text((w + ruler_pad + (ruler_pad - tw) // 2, cy - th // 2 - bb[1]), lbl, font=font, fill=fg)
+            if r > 0:
+                ty = ruler_pad + int(round(r * ch))
+                cd.line([(ruler_pad - 6, ty), (ruler_pad, ty)], fill=line_color, width=2)
+                cd.line([(w + ruler_pad, ty), (w + ruler_pad + 6, ty)], fill=line_color, width=2)
+        return canvas
+
+    # Centered subtle cell badges (preserves exact WxH and eliminates top-left proximity bias)
+    font_size = max(12, min(18, int(min(cw, ch) * 0.14)))
     font = _load_font(font_size)
     for r in range(ROWS):
         for c in range(len(COLS)):
             label = f"{COLS[c]}{r + 1}"
-            x0 = int(round(c * cw)) + 4
-            y0 = int(round(r * ch)) + 4
+            cx = int(round((c + 0.5) * cw))
+            cy = int(round((r + 0.5) * ch))
             bbox = draw.textbbox((0, 0), label, font=font)
             tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
             pad_x, pad_y = 4, 2
+            x0 = cx - (tw // 2) - pad_x
+            y0 = cy - (th // 2) - pad_y
             draw.rounded_rectangle(
                 [x0, y0, x0 + tw + 2 * pad_x, y0 + th + 2 * pad_y],
                 radius=3,
                 fill=(15, 23, 42, badge_alpha),
-                outline=(*line_color, min(255, line_alpha + 60)),
+                outline=(*line_color, min(255, line_alpha + 40)),
                 width=1,
             )
-            draw.text((x0 + pad_x, y0 + pad_y - bbox[1]), label, font=font, fill=(240, 255, 248, 235))
+            draw.text((x0 + pad_x, y0 + pad_y - bbox[1]), label, font=font, fill=(240, 255, 248, 225))
 
     return Image.alpha_composite(base, overlay).convert("RGB")
 
