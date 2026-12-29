@@ -1,8 +1,14 @@
 models/
+*.gguf
 bin/
 results/*.log
+llama_server.log
 results/annotated/
 __pycache__/
 *.pyc
 .venv/
 .DS_Store
+.env
+*.env
+*secret*
+*creds*
