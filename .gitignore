@@ -1,0 +1,8 @@
+models/
+bin/
+results/*.log
+results/annotated/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
