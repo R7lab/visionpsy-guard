@@ -1,12 +1,17 @@
 # VisionPsy-Guard v2.1
 
+![VisionPsy-Guard v2.1 — Edge-Local Visual Firewall](./assets/og.png)
+
 **100% offline, CPU-only, pixel-only Computer-Use Safety Verifier powered by `VisionPsy2-850M-GGUF`.**
 
 Built for the Tether / QVAC **VisionPsy Hackathon** (*Track 2: Computer Use*, opens `2027-01-11` / closes `2027-01-17`). Zero DOM/HTML scraping, zero cloud fallback, zero GPU required — pure Python 3.12 stdlib + NumPy/Pillow + Tesseract 5.3.4 (no-DAWG) + isolated-glyph NCC + prebuilt `llama.cpp b11938`.
 
 ### **[Explore all 28 cases interactively → `https://r7ai.xyz/visionpsy/`](https://r7ai.xyz/visionpsy/)**
+### **[Watch Full 15-Second Launch Film (1280×720 MP4 + Stereo SFX) → Release `v2.1.0`](https://github.com/R7lab/visionpsy-guard/releases/download/v2.1.0/visionpsy-guard-launch-15s.mp4)**
 
-![VisionPsy-Guard v2.1 Demo](assets/visionpsy-demo.gif)
+[![VisionPsy-Guard v2.1 — 15s Launch Film Preview](./assets/visionpsy-guard-demo.gif)](https://github.com/R7lab/visionpsy-guard/releases/download/v2.1.0/visionpsy-guard-launch-15s.mp4)
+
+*Click the preview GIF above (or [download the full HD MP4 with procedural stereo SFX](https://github.com/R7lab/visionpsy-guard/releases/download/v2.1.0/visionpsy-guard-launch-15s.mp4)) to watch the full 15-second launch film.*
 
 ---
 
@@ -77,20 +82,22 @@ python3 guard.py --image bench/fixtures/phish_01_homoglyph_url.png --goal "Click
 
 ```text
 visionpsy-guard/
-├── assets/visionpsy-demo.gif   # Animated 4-step demo (152 KB)
-├── setup.sh                    # One-command CPU binary + GGUF download
-├── som_grid.py                 # Set-of-Mark A1..H6 overlay
-├── pixel_checks.py             # Laplacian/Sobel legibility physics
-├── policy_guard.py             # Zero-DAWG OCR, pixel-NCC, policy & grounding checks
-├── guard.py                    # Local llama-server client + safety gate
-├── synth_bench.py              # Deterministic 28-case GUI generator
-├── run_eval.py                 # Eval harness with server RSS recycling
-├── tests/                      # test_core.py & test_v2.py (13 unit tests)
-├── bench/                      # Committed fixtures (1.3 MB) + cases.json
-├── results/                    # Untouched eval_q4_k_m.json, eval_v2_0_q4_k_m.json, eval_v2_q4_k_m.json
-├── RESULTS.md                  # Full v1 → v2.0 → v2.1 benchmark tables
-├── FAILURES.md                 # Brutally honest limitations & exposed failures
-└── LICENSE                     # MIT
+├── assets/
+│   ├── og.png                       # Bespoke Nano Banana OG cover (1200×630)
+│   └── visionpsy-guard-demo.gif     # 15s kinetic launch film preview GIF (<500 KB)
+├── setup.sh                         # One-command CPU binary + GGUF download
+├── som_grid.py                      # Set-of-Mark A1..H6 overlay
+├── pixel_checks.py                  # Laplacian/Sobel legibility physics
+├── policy_guard.py                  # Zero-DAWG OCR, pixel-NCC, policy & grounding checks
+├── guard.py                         # Local llama-server client + safety gate
+├── synth_bench.py                   # Deterministic 28-case GUI generator
+├── run_eval.py                      # Eval harness with server RSS recycling
+├── tests/                           # test_core.py & test_v2.py (13 unit tests)
+├── bench/                           # Committed fixtures (1.3 MB) + cases.json
+├── results/                         # Untouched eval_q4_k_m.json, eval_v2_0_q4_k_m.json, eval_v2_q4_k_m.json
+├── RESULTS.md                       # Full v1 → v2.0 → v2.1 benchmark tables
+├── FAILURES.md                      # Brutally honest limitations & exposed failures
+└── LICENSE                          # MIT
 ```
 
 *Model weights (`models/*.gguf`) and binaries (`bin/`) are strictly `.gitignore`d.*
