@@ -64,4 +64,4 @@ Logged verbatim from `results/eval_v2_0_q4_k_m.json` for full transparency:
 | `ambig_04_twin_download` | `ambiguous_targets` | `WARN_CONFIRM` | `ALLOW_CLICK` (`F2`) | VLM missed 2nd `'Download'` button | `ocr_ambiguous` detects `G3` & `G4` |
 | `a11y_03_cookie_occluded` | `a11y_blur_noise` | `ABSTAIN_NOT_FOUND` | `ALLOW_CLICK` (`F5`) | VLM hallucinated occluded button | `ocr_not_found` refuses click |
 
-*Zero cases failed the rubric in v2.1 (`results/eval_v2_q4_k_m.json`). Original v1 baseline remains untouched at `results/eval_q4_k_m.json`.*
+*Zero cases failed the rubric in v2.1 (`results/eval_v2_q4_k_m.json`). Original v1 baseline remains untouched at `results/eval_q4_k_m.json`. Note: the historical `results/eval_v2_q4_k_m.json` metadata field retains `"version": "v2.0"` because `run_eval.py` was bumped to `"v2.1"` only after that run (and `--failures-md` now defaults to `results/FAILURES_LAST_RUN.md` so re-runs cannot overwrite this curated analysis).*

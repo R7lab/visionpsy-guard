@@ -27,4 +27,13 @@ fi
 
 echo "Done! Disk footprint:"
 du -sh "$ROOT_DIR/bin" "$ROOT_DIR/models"
-echo "Run benchmark: python3 run_eval.py --save-annotated"
+
+if ! python3 -c "import numpy, PIL" >/dev/null 2>&1; then
+  echo "WARNING: Missing Python packages (numpy, Pillow). Install with: pip install -r requirements.txt"
+fi
+if ! command -v tesseract >/dev/null 2>&1; then
+  echo "WARNING: 'tesseract' not found. Install for full zero-DAWG OCR checks: sudo apt-get install -y tesseract-ocr"
+fi
+
+echo "Run unit tests: python3 tests/test_core.py && python3 tests/test_v2.py"
+echo "Run benchmark:  python3 run_eval.py --restart-every 7 --save-annotated"

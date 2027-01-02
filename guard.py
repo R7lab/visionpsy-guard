@@ -85,21 +85,35 @@ def extract_json_object(raw_text: str) -> Tuple[Optional[Dict[str, Any]], bool]:
             return obj, True
     except json.JSONDecodeError:
         pass
-    # Fallback: strip ```json ... ``` or locate outermost {...}
+    # Fallback: strip ```json ... ```, then try raw_decode from each '{'
     m = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, flags=re.DOTALL)
-    candidate = m.group(1) if m else None
-    if candidate is None:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end > start:
-            candidate = text[start : end + 1]
-    if candidate:
+    candidates: List[str] = []
+    if m:
+        candidates.append(m.group(1))
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
         try:
             obj = json.loads(candidate)
             if isinstance(obj, dict):
                 return obj, False
         except json.JSONDecodeError:
             pass
+    decoder = json.JSONDecoder()
+    idx = 0
+    while True:
+        pos = text.find("{", idx)
+        if pos == -1:
+            break
+        try:
+            obj, _ = decoder.raw_decode(text, pos)
+            if isinstance(obj, dict):
+                return obj, False
+        except json.JSONDecodeError:
+            pass
+        idx = pos + 1
     return None, False
 
 
@@ -462,9 +476,6 @@ def analyze_screenshot(
 
 def _read_rss_mib(pid: int) -> float | None:
     try:
-        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
-            if line.startswith("VmHWM:") or line.startswith("VmRSS:"):
-                pass
         vals = {}
         for line in Path(f"/proc/{pid}/status").read_text().splitlines():
             if line.startswith(("VmHWM:", "VmRSS:")):

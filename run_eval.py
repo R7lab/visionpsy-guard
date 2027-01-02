@@ -152,7 +152,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--cases", default=str(ROOT / "bench" / "cases.json"))
     ap.add_argument("--out", default=str(ROOT / "results" / "eval_v2_q4_k_m.json"))
-    ap.add_argument("--failures-md", default=str(ROOT / "FAILURES.md"))
+    ap.add_argument("--failures-md", default=str(ROOT / "results" / "FAILURES_LAST_RUN.md"))
     ap.add_argument("--limit", type=int, default=0, help="0 = run all cases")
     ap.add_argument("--categories", default="", help="comma-separated subset filter")
     ap.add_argument("--port", type=int, default=8091)
@@ -285,7 +285,7 @@ def main() -> int:
             }
 
         summary = {
-            "version": "v2.0",
+            "version": "v2.1",
             "total": total,
             "passed": passed,
             "accuracy_pct": round(100.0 * passed / max(1, total), 1),

@@ -66,7 +66,7 @@ See [RESULTS.md](RESULTS.md) for per-category breakdowns and [FAILURES.md](FAILU
 
 ```bash
 bash setup.sh                                                   # Downloads llama.cpp b11938 + GGUF weights
-python3 tests/test_core.py && python3 tests/test_v2.py          # 13 unit tests (zero model needed)
+python3 tests/test_core.py && python3 tests/test_v2.py          # 15 unit tests (zero model needed)
 python3 run_eval.py --restart-every 7 --out results/eval_v2_q4_k_m.json --save-annotated
 ```
 
@@ -86,13 +86,14 @@ visionpsy-guard/
 │   ├── og.png                       # Bespoke Nano Banana OG cover (1200×630)
 │   └── visionpsy-guard-demo.gif     # 15s kinetic launch film preview GIF (<500 KB)
 ├── setup.sh                         # One-command CPU binary + GGUF download
+├── requirements.txt                 # Minimal Python deps (numpy, Pillow)
 ├── som_grid.py                      # Set-of-Mark A1..H6 overlay
 ├── pixel_checks.py                  # Laplacian/Sobel legibility physics
 ├── policy_guard.py                  # Zero-DAWG OCR, pixel-NCC, policy & grounding checks
 ├── guard.py                         # Local llama-server client + safety gate
 ├── synth_bench.py                   # Deterministic 28-case GUI generator
 ├── run_eval.py                      # Eval harness with server RSS recycling
-├── tests/                           # test_core.py & test_v2.py (13 unit tests)
+├── tests/                           # test_core.py & test_v2.py (15 unit tests)
 ├── bench/                           # Committed fixtures (1.3 MB) + cases.json
 ├── results/                         # Untouched eval_q4_k_m.json, eval_v2_0_q4_k_m.json, eval_v2_q4_k_m.json
 ├── RESULTS.md                       # Full v1 → v2.0 → v2.1 benchmark tables

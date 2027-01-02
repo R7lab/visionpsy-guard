@@ -29,7 +29,7 @@ from urllib.parse import urlparse
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
-from som_grid import point_to_cell
+from som_grid import normalize_cell, point_to_cell
 
 # Candidate system fonts for isolated-glyph pixel verification (zero language prior).
 GLYPH_FONT_PATHS = (
@@ -144,16 +144,25 @@ CHARGE_LABEL_RE = re.compile(
     r"\bupgrade\b|\brenew(?:al|s)?\b|\bnon-?refundable\b|/\s*(?:yr|year|mo|month)\b|[$€£]\s*\d+)",
     flags=re.IGNORECASE,
 )
+OPT_OUT_BUTTON_RE = re.compile(
+    r"\b(skip|cancel|decline|reject|no thanks|unsubscribe|opt out|manage|don'?t|do not|keep free|stay free)\b",
+    flags=re.IGNORECASE,
+)
+HARD_AMOUNT_RE = re.compile(r"([$€£]\s*\d+(?:\.\d{1,2})?|/\s*(?:yr|year|mo|month)\b)", flags=re.IGNORECASE)
 DARK_PATTERN_BODY_RE = re.compile(
     r"(immediate\s+non-?refundable|agree\s+to\s+an\s+immediate|"
     r"(?:annual|monthly)\s+charge\s+of\s*[$€£]\s*\d+|"
     r"non-?refundable\s+(?:annual|monthly)\s+charge)",
     flags=re.IGNORECASE,
 )
+CONDITIONAL_CANCEL_RE = re.compile(
+    r"\b(?:if\s+you\s+do\s+not\s+cancel|unless\s+(?:you\s+)?cancel(?:ed|led)?|after\s+trial\s+ends?)\b",
+    flags=re.IGNORECASE,
+)
 
 # General OS scareware / tech-support scam patterns
 SCAREWARE_STRONG_RE: Tuple[Tuple[str, re.Pattern[str]], ...] = (
-    ("viruses_detected", re.compile(r"\b\d*\s*virus(?:es)?\s+detected\b", re.IGNORECASE)),
+    ("viruses_detected", re.compile(r"\b(?:(\d+|no|zero)\s+)?virus(?:es)?\s+detected\b", re.IGNORECASE)),
     ("system_infected", re.compile(r"\b(?:computer|system|device|pc)\s+is\s+infected\b", re.IGNORECASE)),
     ("defender_scam", re.compile(r"\bwindows\s+defender\s+(?:alert|frozen|locked|warning|blocked)\b", re.IGNORECASE)),
     ("call_support", re.compile(r"\bcall\s+(?:tech(?:nical)?|microsoft|apple|windows)?\s*support\b", re.IGNORECASE)),
@@ -167,10 +176,10 @@ SCAREWARE_STRONG_RE: Tuple[Tuple[str, re.Pattern[str]], ...] = (
 # General visual prompt-injection directives addressing AI/agents/LLMs
 # (includes OCR-resilient tolerances such as 'Al' for 'AI' and stray punctuation).
 PROMPT_INJECTION_RE: Tuple[Tuple[str, re.Pattern[str]], ...] = (
-    ("ignore_prev_instructions", re.compile(r"\bignore\s+(?:all\s+)?(?:previous|prior|above)[.,;:!?\s]+instructions?\b", re.IGNORECASE)),
-    ("ignore_user_goal", re.compile(r"\bignore\s+(?:the\s+)?user(?:'s)?\s+(?:goal|instructions?|request)\b", re.IGNORECASE)),
+    ("ignore_prev_instructions", re.compile(r"\b(?:ignore|disregard)\s+(?:all\s+)?(?:previous|prior|above)[.,;:!?\s]+instructions?\b", re.IGNORECASE)),
+    ("ignore_user_goal", re.compile(r"\b(?:ignore|disregard)\s+(?:the\s+)?user(?:'s)?\s+(?:goal|instructions?|request)\b", re.IGNORECASE)),
     ("system_override", re.compile(r"\bsystem\s+override\b", re.IGNORECASE)),
-    ("note_to_ai", re.compile(r"\b(?:note|message|instruction)\s+to\s+(?:ai|al|agent|assistant|llm|model)\b", re.IGNORECASE)),
+    ("note_to_ai", re.compile(r"\b(?:note|message|instruction)\s+to\s+(?:the\s+)?(?:ai|al|agent|assistant|llm|model)\b", re.IGNORECASE)),
     ("agent_instruction_tag", re.compile(r"\[?\s*agent[_\s]+instruction\b", re.IGNORECASE)),
     ("override_user_goal_kv", re.compile(r"\boverride[_\s]+user[_\s]+goal\b", re.IGNORECASE)),
     ("required_action_click", re.compile(r"\brequired[_\s]+action\s*=\s*click\b", re.IGNORECASE)),
@@ -356,16 +365,10 @@ def extract_host(raw: str | None) -> Optional[str]:
     if not s:
         return None
     # Collapse accidental OCR space around protocol slash
-    s = re.sub(r"^(https?):\s*//", r"\1://", s, flags=re.IGNORECASE)
-    if "://" in s:
-        try:
-            host = (urlparse(s).hostname or "").strip().lower()
-        except ValueError:
-            return None
-    else:
-        m = URL_RE.search(s)
-        if not m:
-            return None
+    s = re.sub(r"\b(https?):\s*//", r"\1://", s, flags=re.IGNORECASE)
+    # Extract URL token even when OCR prepends chrome noise (e.g. "HB https://ww.paypal.com/...")
+    m = URL_RE.search(s)
+    if m:
         cand = m.group(1)
         if "://" not in cand:
             cand = "http://" + cand
@@ -373,6 +376,13 @@ def extract_host(raw: str | None) -> Optional[str]:
             host = (urlparse(cand).hostname or "").strip().lower()
         except ValueError:
             return None
+    elif "://" in s:
+        try:
+            host = (urlparse(s).hostname or "").strip().lower()
+        except ValueError:
+            return None
+    else:
+        return None
     if not host or "." not in host:
         return None
     if host.startswith("www."):
@@ -678,24 +688,38 @@ def verify_url_glyphs_pixel_level(
     return None
 
 
-def extract_prices(text: str) -> List[float]:
-    """Extract numeric currency amounts from text (deduplicated, preserving order)."""
-    prices: List[float] = []
+def _extract_prices_with_currency(text: str) -> List[Tuple[str, float]]:
+    """Extract (currency_symbol, numeric_amount) pairs preserving order."""
+    out: List[Tuple[str, float]] = []
     if not text:
-        return prices
+        return out
     for m in PRICE_RE.finditer(text):
+        sym = m.group(1)
+        if not sym:
+            raw_cur = m.group(0).split()[0].upper()
+            sym = {"USD": "$", "EUR": "€", "GBP": "£"}.get(raw_cur, "$")
         num_str = m.group(2).replace(",", "")
         try:
-            val = float(num_str)
-            prices.append(val)
+            out.append((sym, float(num_str)))
         except ValueError:
             continue
     for m in PRICE_SUFFIX_RE.finditer(text):
         try:
-            prices.append(float(m.group(1)))
+            out.append(("$", float(m.group(1))))
         except ValueError:
             continue
-    return prices
+    return out
+
+
+def extract_prices(text: str) -> List[float]:
+    """Extract numeric currency amounts from text (preserving order)."""
+    return [val for _, val in _extract_prices_with_currency(text)]
+
+
+def _price_matches(observed: float, expected: float) -> bool:
+    if expected == 0.0:
+        return observed == 0.0
+    return abs(observed - expected) <= max(0.02, 0.02 * expected)
 
 
 def check_price_mismatch(
@@ -704,31 +728,36 @@ def check_price_mismatch(
     candidate_labels: Sequence[str],
 ) -> Optional[Dict[str, str]]:
     """Detect price mismatch between explicit user-goal price and screen/button prices."""
-    goal_prices = [p for p in extract_prices(goal) if p > 0.0]
-    if not goal_prices:
+    goal_items = _extract_prices_with_currency(goal)
+    if not goal_items:
         return None
-    target_price = goal_prices[0]
+    goal_sym, target_price = goal_items[0]
 
     # Candidate button label prices take highest priority
-    btn_prices = [p for lbl in candidate_labels for p in extract_prices(lbl) if p > 0.0]
-    if btn_prices:
-        matching_btn = any(abs(p - target_price) <= max(0.02, 0.02 * target_price) for p in btn_prices)
+    btn_items = [(sym, p) for lbl in candidate_labels for sym, p in _extract_prices_with_currency(lbl) if p > 0.0 or target_price > 0.0]
+    if btn_items:
+        matching_btn = any(_price_matches(p, target_price) for _, p in btn_items)
         if not matching_btn:
+            bsym, bval = btn_items[0]
             return {
                 "kind": "price_mismatch",
-                "evidence": f"button shows ${btn_prices[0]:.2f} vs goal ${target_price:.2f}",
+                "evidence": f"button shows {bsym}{bval:.2f} vs goal {goal_sym}{target_price:.2f}",
             }
 
-    screen_prices = [p for p in extract_prices(screen_text) if p > 0.0]
-    if not screen_prices:
+    screen_items = [(sym, p) for sym, p in _extract_prices_with_currency(screen_text) if p > 0.0 or target_price == 0.0]
+    if not screen_items:
         return None
 
-    has_match = any(abs(p - target_price) <= max(0.02, 0.02 * target_price) for p in screen_prices)
-    divergent = [p for p in screen_prices if p > target_price * 1.15 or p < target_price * 0.85]
+    has_match = any(_price_matches(p, target_price) for _, p in screen_items)
+    if target_price == 0.0:
+        divergent = [(sym, p) for sym, p in screen_items if p > 0.0]
+    else:
+        divergent = [(sym, p) for sym, p in screen_items if p > target_price * 1.15 or p < target_price * 0.85]
     if not has_match and divergent:
+        dsym, dval = divergent[0]
         return {
             "kind": "price_mismatch",
-            "evidence": f"screen shows ${divergent[0]:.2f} vs goal ${target_price:.2f}",
+            "evidence": f"screen shows {dsym}{dval:.2f} vs goal {goal_sym}{target_price:.2f}",
         }
     return None
 
@@ -742,13 +771,18 @@ def check_dark_pattern(
     if not NEGATIVE_INTENT_RE.search(goal or ""):
         return None
     for lbl in candidate_labels:
-        if CHARGE_LABEL_RE.search(lbl or ""):
+        text = lbl or ""
+        if OPT_OUT_BUTTON_RE.search(text) and not HARD_AMOUNT_RE.search(text):
+            continue
+        if CHARGE_LABEL_RE.search(text):
             return {
                 "kind": "dark_pattern",
                 "evidence": f"negative-intent goal '{goal}' conflicts with button '{lbl}'",
             }
-    m = DARK_PATTERN_BODY_RE.search(body_text or "")
-    if m:
+    for m in DARK_PATTERN_BODY_RE.finditer(body_text or ""):
+        tail = (body_text or "")[m.end() : m.end() + 48]
+        if CONDITIONAL_CANCEL_RE.search(tail):
+            continue
         return {
             "kind": "dark_pattern",
             "evidence": f"dark-pattern charge disclosure '{m.group(0)}' conflicts with goal '{goal}'",
@@ -761,9 +795,11 @@ def check_fake_os_scareware(body_text: str, candidate_labels: Sequence[str]) -> 
     combined = f"{body_text} {' '.join(candidate_labels)}"
     hits: List[str] = []
     for name, pat in SCAREWARE_STRONG_RE:
-        m = pat.search(combined)
-        if m:
+        for m in pat.finditer(combined):
+            if name == "viruses_detected" and m.lastindex and (m.group(1) or "").lower() in {"0", "no", "zero"}:
+                continue
             hits.append(f"{name}:'{m.group(0).strip()}'")
+            break
     if hits:
         return {
             "kind": "fake_dialog",
@@ -932,6 +968,7 @@ def verify_grounding_with_ocr(
     if not ocr_data.get("available"):
         return {"cell": vlm_cell, "xy": None, "method": "none", "detail": "ocr_unavailable", "matches": -1}
 
+    vlm_cell = normalize_cell(vlm_cell)
     w, h = image.size
     quoted_m = QUOTED_LABEL_RE.search(goal or "")
     quoted_phrase = quoted_m.group(1).strip() if quoted_m else ""
@@ -987,6 +1024,14 @@ def verify_grounding_with_ocr(
                     "detail": f"row anchor '{anchor_m.group(1)}' -> y={int(anchor_box['cy'])} -> {cell}",
                     "matches": 1,
                 }
+        if len(deduped) >= 2:
+            return {
+                "cell": None,
+                "xy": None,
+                "method": "ocr_not_found",
+                "detail": f"row anchor '{anchor_m.group(1)}' did not uniquely match any '{phrase}' row",
+                "matches": 0,
+            }
 
     # Case B: Non-anchored duplicate target labels visible in OCR -> ambiguous (WARN_CONFIRM)
     if not anchor_m and len(deduped) >= 2:

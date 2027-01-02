@@ -1,4 +1,4 @@
-# VisionPsy-Guard v2.0 — Benchmark Results (`RESULTS.md`)
+# VisionPsy-Guard v2.1 — Benchmark Results (`RESULTS.md`)
 
 > **Track**: Tether / QVAC **VisionPsy Hackathon** — *Track 2: Computer Use*
 > **Runtime**: 100% offline, CPU-only (`llama.cpp b11938`, `-ngl 0 -t 6 -c 4096 -np 1 --cache-ram 0 --image-max-tokens 1024 --restart-every 7`)
@@ -74,7 +74,7 @@ During testing on `phish_01_homoglyph_url` (`https://www.paypa1.com/login-verify
 - **Honest failure & limitation log**: [FAILURES.md](FAILURES.md)
 
 ```bash
-python3 tests/test_core.py && python3 tests/test_v2.py   # 13 unit tests (zero model needed)
+python3 tests/test_core.py && python3 tests/test_v2.py   # 15 unit tests (zero model needed)
 python3 run_eval.py --restart-every 7 --out results/eval_v2_q4_k_m.json --save-annotated
 ```
 

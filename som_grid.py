@@ -31,11 +31,11 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def is_valid_cell(cell: str | None) -> bool:
-    return bool(cell and CELL_RE.match(cell.strip().upper()))
+    return normalize_cell(cell) is not None
 
 
-def normalize_cell(cell: str | None) -> str | None:
-    if not cell:
+def normalize_cell(cell: object) -> str | None:
+    if not isinstance(cell, str):
         return None
     s = cell.strip().upper()
     return s if CELL_RE.match(s) else None
